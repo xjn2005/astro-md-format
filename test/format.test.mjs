@@ -11,7 +11,7 @@ import mdFormat, {
 test('formats Chinese technical prose with default options', () => {
   assert.equal(
     formatMarkdownText('中文Astro和latex, 测试. 版本UTF-8不要拆'),
-    '中文 Astro 和 LaTeX，测试。版本 UTF-8 不要拆',
+    '中文 Astro 和 LaTeX，测试. 版本 UTF-8 不要拆',
   );
 });
 
@@ -59,6 +59,34 @@ test('spaces CJK text around links, inline code, and inline math nodes', () => {
     { type: 'inlineMath', value: 'E=mc^2' },
     { type: 'text', value: ' 公式' },
   ]);
+});
+
+test('normalizes Chinese double quotes across inline code nodes', () => {
+  const tree = {
+    type: 'root',
+    children: [
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: '他说：“使用' },
+          { type: 'inlineCode', value: 'npm run build' },
+          { type: 'text', value: '生成HTML”。' },
+        ],
+      },
+    ],
+  };
+
+  remarkMdFormat()(tree);
+
+  assert.deepEqual(tree.children[0].children, [
+    { type: 'text', value: '他说：「使用 ' },
+    { type: 'inlineCode', value: 'npm run build' },
+    { type: 'text', value: ' 生成 HTML」。' },
+  ]);
+});
+
+test('preserves English periods in Chinese prose', () => {
+  assert.equal(formatMarkdownText('这是中文. 后面继续'), '这是中文. 后面继续');
 });
 
 test('merges options without mutating defaults', () => {

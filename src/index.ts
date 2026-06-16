@@ -16,6 +16,8 @@ const TEXT_CONTAINER_TYPES = new Set([
   'strong',
   'tableCell',
 ]);
+const DOUBLE_QUOTE_OPENERS = new Set(['“', '"']);
+const DOUBLE_QUOTE_CLOSERS = new Set(['”', '"']);
 
 type TermReplacement = {
   pattern: RegExp;
@@ -147,8 +149,6 @@ function normalizeChinesePunctuation(value: string) {
     .replace(new RegExp(`\\s*!\\s*([${CJK}])`, 'g'), '！$1')
     .replace(new RegExp(`([${CJK}])\\s*\\?\\s*`, 'g'), '$1？')
     .replace(new RegExp(`\\s*\\?\\s*([${CJK}])`, 'g'), '？$1')
-    .replace(new RegExp(`([${CJK}])\\s*\\.\\s*`, 'g'), '$1。')
-    .replace(new RegExp(`\\s*\\.\\s*([${CJK}])`, 'g'), '。$1')
     .replace(/([，。！？；：、])\s+([A-Za-z0-9])/g, '$1$2')
     .replace(/([A-Za-z0-9])\s+([，。！？；：、])/g, '$1$2');
 }
@@ -292,6 +292,73 @@ function addInlineNodeSpacing(children: MarkdownNode[], options: ResolvedMdForma
   }
 }
 
+function hasCjkCharacter(value: string) {
+  return new RegExp(`[${CJK}]`).test(value);
+}
+
+function replaceCharacterAt(value: string, index: number, replacement: string) {
+  return `${value.slice(0, index)}${replacement}${value.slice(index + 1)}`;
+}
+
+function normalizeBoundaryDoubleQuotes(children: MarkdownNode[]) {
+  let openQuote:
+    | {
+        node: MarkdownNode;
+        offset: number;
+        hasCjkInside: boolean;
+      }
+    | undefined;
+
+  for (const child of children) {
+    if (child.type !== 'text' || typeof child.value !== 'string') {
+      if (openQuote && hasCjkCharacter(getPlainText(child))) {
+        openQuote.hasCjkInside = true;
+      }
+
+      continue;
+    }
+
+    let value = child.value;
+
+    for (let offset = 0; offset < value.length; offset += 1) {
+      const character = value[offset];
+
+      if (!openQuote) {
+        if (DOUBLE_QUOTE_OPENERS.has(character)) {
+          openQuote = {
+            node: child,
+            offset,
+            hasCjkInside: false,
+          };
+        }
+
+        continue;
+      }
+
+      if (!DOUBLE_QUOTE_CLOSERS.has(character)) {
+        if (hasCjkCharacter(character)) {
+          openQuote.hasCjkInside = true;
+        }
+
+        continue;
+      }
+
+      if (openQuote.node === child) {
+        openQuote = undefined;
+        continue;
+      }
+
+      if (openQuote.hasCjkInside && typeof openQuote.node.value === 'string') {
+        openQuote.node.value = replaceCharacterAt(openQuote.node.value, openQuote.offset, '「');
+        child.value = replaceCharacterAt(child.value, offset, '」');
+        value = child.value;
+      }
+
+      openQuote = undefined;
+    }
+  }
+}
+
 function transformNode(node: MarkdownNode, options: ResolvedMdFormatOptions) {
   if (node.type === 'text' && typeof node.value === 'string') {
     node.value = formatMarkdownText(node.value, options);
@@ -311,6 +378,7 @@ function transformNode(node: MarkdownNode, options: ResolvedMdFormatOptions) {
   }
 
   addInlineNodeSpacing(node.children, options);
+  normalizeBoundaryDoubleQuotes(node.children);
 }
 
 export function remarkMdFormat(options: MdFormatOptions = {}) {
