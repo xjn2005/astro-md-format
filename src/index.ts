@@ -10,6 +10,7 @@ const TEXT_CONTAINER_TYPES = new Set([
   'emphasis',
   'footnoteDefinition',
   'heading',
+  'list',
   'listItem',
   'paragraph',
   'root',

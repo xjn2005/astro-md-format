@@ -85,6 +85,33 @@ test('normalizes Chinese double quotes across inline code nodes', () => {
   ]);
 });
 
+test('formats Chinese quotes, spacing, and punctuation in nested Markdown lists', () => {
+  const outerText = { type: 'text', value: '代表“高效”' };
+  const innerText = { type: 'text', value: '使用CPU调度,提高效率' };
+  const nestedList = {
+    type: 'list',
+    ordered: true,
+    children: [
+      { type: 'listItem', children: [{ type: 'paragraph', children: [innerText] }] },
+    ],
+  };
+  const list = {
+    type: 'list',
+    ordered: false,
+    children: [
+      {
+        type: 'listItem',
+        children: [{ type: 'paragraph', children: [outerText] }, nestedList],
+      },
+    ],
+  };
+
+  remarkMdFormat()({ type: 'root', children: [list] });
+
+  assert.equal(outerText.value, '代表「高效」');
+  assert.equal(innerText.value, '使用 CPU 调度，提高效率');
+});
+
 test('preserves English periods in Chinese prose', () => {
   assert.equal(formatMarkdownText('这是中文. 后面继续'), '这是中文. 后面继续');
 });
